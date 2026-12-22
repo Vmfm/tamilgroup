@@ -174,8 +174,6 @@ body{margin:0;background:var(--bg);color:#e9edef;font-family:Arial,system-ui;min
 .btnUnblockRow { background: var(--accent); color: #fff; border: 0; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; }
 .btnUnblockRow:hover { opacity: 0.9; }
 
-.blocked-group-msg { font-style: italic; color: var(--muted); background: #162027 !important; border: 1px dashed rgba(255,255,255,0.12); }
-
 @media(max-width:600px){
   #panel{width:100%} 
   #settingsPanel {position: fixed; right: 10px; left: 10px; top: 60px; min-width: auto;}
@@ -521,7 +519,6 @@ function setPresence(){ db.ref(`status/${username}`).set(true); db.ref(`status/$
 
 function buildGroupMessageElement(data, key) {
     if(!data) return null;
-    const isBlockedInGroup = data.name !== username && blockedUsers.has(data.name);
     if(document.querySelector(`[data-key="${key}"]`)) return null;
     if (data.profileImage && !profileCache.has(data.name)) {
         profileCache.set(data.name, { profileImage: data.profileImage });
@@ -555,17 +552,12 @@ function buildGroupMessageElement(data, key) {
 
     const bubble = document.createElement('div');
     bubble.className = 'bubble';
-    if(isBlockedInGroup) {
-        bubble.classList.add('blocked-group-msg');
-        bubble.textContent = '🚫 Blocked user message';
-    } else {
-        if(data.text) bubble.textContent = data.text;
-        if(data.voice) bubble.innerHTML = `<audio controls preload="none" src="${data.voice}"></audio>`;
-        if(data.sticker) bubble.innerHTML = `<img src="${data.sticker}" loading="lazy" class="sticker-img">`;
-        if(isSelf) bubble.onclick = () => openDeletePrompt(() => db.ref(`messages/${key}`).remove());
-        attachLongPress(bubble, `messages/${key}`);
-        renderReactions(bubble, data.reactions);
-    }
+    if(data.text) bubble.textContent = data.text;
+    if(data.voice) bubble.innerHTML = `<audio controls preload="none" src="${data.voice}"></audio>`;
+    if(data.sticker) bubble.innerHTML = `<img src="${data.sticker}" loading="lazy" class="sticker-img">`;
+    if(isSelf) bubble.onclick = () => openDeletePrompt(() => db.ref(`messages/${key}`).remove());
+    attachLongPress(bubble, `messages/${key}`);
+    renderReactions(bubble, data.reactions);
 
     const t = document.createElement('div');
     t.className = 'time';
@@ -604,9 +596,8 @@ function startGroupListeners(){
         }
     }); 
     currentGroupRef.on('child_changed', snap => { 
-        const val = snap.val();
         const el = document.querySelector(`[data-key="${snap.key}"] .bubble`); 
-        if(el && !(val && val.name !== username && blockedUsers.has(val.name))) renderReactions(el, val && val.reactions); 
+        if(el) renderReactions(el, snap.val().reactions); 
     }); 
     currentGroupRef.on('child_removed', snap => { 
         const el = document.querySelector(`[data-key="${snap.key}"]`); 
@@ -1107,7 +1098,6 @@ function listenBlocks(){
   db.ref(`blocks/${username}`).on('value', s => { 
       blockedUsers = new Set(Object.keys(s.val()||{})); 
       if(privateChatWith) { updateBlockUI(blockedUsers.has(privateChatWith)); openPrivatePopup(privateChatWith); }
-      startGroupListeners();
       refreshPanelList(); 
       updateBlockedUsersModalList();
   }); 
